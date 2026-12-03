@@ -1,220 +1,201 @@
 \documentclass[english,edition=2026]{zpiday}
 %\documentclass[polish,edition=2025]{zpiday}
 
-\usepackage{lipsum}
 \usepackage{float}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit}
+\usepackage[font=small]{caption}
+\usepackage[font=footnotesize,labelformat=simple]{subcaption}
+\renewcommand\thesubfigure{(\alph{subfigure})}
+
 \title{Building Irregularity Recognition and Detection}
 \acronym{BIRD}
 \supervisor{dr hab. inż. Marek Krótkiewicz, prof. uczelni, Faculty of Information and Communication Technology, Wrocław University of Science and Technology}
 \members{Norman Wiese\and Wojciech Górczyński\and Antoni Chorążyczewski\and Kamil Jankowski}
 \projectLogo{images/icon.png}
 
+\hypersetup{hidelinks}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{4pt}
 
 \begin{document}
-
 
 \maketitle
 
 \begin{abstract}
-In the era of increasingly fast construction times, local governments and property owners struggle to keep their records accurate with reality. The rapid development of rural areas, combined with the limitations of traditional inspection methods, result in flawed records.\par
-The main objective of the project is to reduce the costs and time associated with identifying these inconsistencies manually using traditional building verification methods, while improving the accuracy of official property records. By automating the initial stages of the inspection process, the platform will allow institutions to focus on cases that require further investigation.\par
-This goal will be accomplished using a trained AI model that will analyze imagery obtained from orthophotomaps and identify objects of interest. The software will be delivered through a SaaS model, making it accessible through a web browser. The product is to be used by both technical and non-technical employees.\par
-
-
+Official building records often lag behind reality, especially in fast-developing rural areas, and finding unregistered or changed buildings still requires manual review of aerial imagery or site visits. BIRD is a web platform that automates the first stage of this inspection. For a user-selected area, it downloads current orthophotos from the Polish Geoportal, detects buildings with a SegFormer segmentation model trained on Polish orthophotos labelled with BDOT10k outlines, and converts the predicted masks into georeferenced footprints. Staff then review, correct and verify the footprints in a browser-based workspace with role-based access, and the verified footprints can be compared with official records. The best model, SegFormer-B5, reaches a Dice score of 0.904 and an IoU of 0.825 on a geographically separated test set, meeting the project target of 0.90. Institutions can therefore concentrate inspection effort on the places that actually differ from the register.
 \end{abstract}
 
+\section{Introduction}
 
-\section{Development}
+Local governments and property owners need building records that match the situation on the ground: the records are used for building control, spatial planning and property taxation. In practice new houses, farm buildings and extensions appear faster than the records are updated, particularly in fast-developing rural areas. Checking a large area today means looking through aerial imagery tile by tile or sending staff on site, which is slow and costly. At the same time the necessary data are openly available: the Head Office of Geodesy and Cartography (GUGiK) publishes orthophotos with a ground pixel of 0.05~m for urban areas and 0.10~m for other areas, free to download and use~\cite{gugik_orto}, as well as the BDOT10k topographic database, which contains building outlines among about 60 million topographic objects~\cite{gugik_bdot10k}.
 
-\subsection{Introduction}
-The central development task was to create an automated building-detection
-pipeline that converts aerial imagery into building geometries. The pipeline
-combines a SegFormer-based semantic-segmentation model with geospatial
-post-processing and the project's data services. Its output can be compared
-with existing building records to support the detection of possible
-irregularities.
+The project addresses three groups of users. Municipal officials responsible for building control and land registers want to review only the buildings that need attention, not whole areas. Owners of large estates and agricultural land want to audit their land without field visits. Public institutions want a scalable way to keep registers synchronised with reality.
 
-\subsection{System architecture}
-The detection workflow is implemented as a background service. A job
-orchestrator retrieves pending jobs from PostgreSQL, obtains source GeoTIFFs
-from object storage, and invokes the model loader and raster inference engine.
-The resulting probability map is converted into georeferenced building
-polygons by the geometry-processing stage, after which the exporter stores the
-results as spatial files and database records.
+The business objective is to reduce the time, labour and cost of manual building inspections by automating the initial screening of an area. The project defined the following measurable success criteria: (i)~a Dice coefficient of at least 0.90 for building segmentation on held-out data; (ii)~a detection and inference time below 30~s per requested area; (iii)~a browser-based platform in which users select an area, obtain detected building footprints and verify them; (iv)~verification through model benchmarks, integration tests of the services and acceptance tests. The scope is the detection and verification of footprints; deciding the legal status of a building remains the responsibility of the institution.
 
-\subsection{Model training}
-The training pipeline was developed specifically for the building-detection
-task because publicly available models performed less reliably in sparsely
-developed rural areas. Training data was collected from the Polish Geoportal
-and combined with building polygons from the BDOT10k dataset. The polygons
-were rasterised into binary masks aligned with the corresponding orthophoto
-tiles.
 
-Figure~\ref{fig:training-examples} presents examples of the geographic and
-visual variation included in the training data. The examples contain
-industrial facilities, dense residential development, isolated buildings
-surrounded by agricultural land, and a more densely built urban environment.
-Including these different contexts helps the model distinguish building roofs
-from roads, vehicles, vegetation, shadows, and other non-building surfaces.
+\section{Related work}
+
+Large technology companies have produced building footprints at a global scale. Microsoft's Global ML Building Footprints recognise building pixels with deep neural networks and then convert them into polygons, a two-stage approach similar to ours, and now contain over a billion footprints~\cite{microsoft2023footprints}. Google's Open Buildings applied a U-Net-based pipeline to 50~cm satellite imagery of Africa~\cite{sirko2021continental}. Such datasets demonstrate that the task can be automated, but they are not tied to Polish orthophotos or registers, their age depends on the underlying imagery, and they offer no workflow for an institution to review and confirm the results.
+
+Turning a pixel mask into a usable footprint is a problem of its own. Vinson and Cohen modelled buildings as rectangles and divided complex regions into several rectangles~\cite{vinson2002multiple}. Wei~et~al.\ combined a CNN with a boundary regularisation step to obtain regular building polygons~\cite{wei2020toward}, and Zorzi~et~al.\ learned the regularisation and polygonisation with a neural network~\cite{zorzi2020machine}. For segmentation we use SegFormer, a transformer-based model with a lightweight decoder, which is available in several encoder sizes (B0--B5) and therefore lets us trade accuracy against training cost~\cite{xie2021segformer}.
+
+BIRD differs from the solutions above in three ways: it trains on openly available Polish data (GUGiK orthophotos with BDOT10k outlines as labels), it processes only the area requested by the user with the most recent orthophotos, and it places a human verification step between the model and the records. We chose rule-based rectangle decomposition, in the spirit of~\cite{vinson2002multiple}, because most rural buildings are rectilinear and the method requires no additional training data.
+
+\section{Solution overview}
+
+Figure~\ref{fig:architecture} shows the architecture. A user draws an area of interest on a map in the web application (React, TypeScript, Leaflet). The backend (Java, Spring Boot, jOOQ) creates a project and starts the feature-discovery service (Go, AWS Lambda), which queries the GUGiK index of 2025 orthophoto sheets for the area and keeps the RGB sheets. The downloader (Go) fetches the sheets as GeoTIFF files into S3 object storage and creates recognition jobs for the downloaded sheets in PostgreSQL. Inference workers (Python, PyTorch) claim jobs atomically with \texttt{FOR UPDATE SKIP LOCKED}, so several workers can run in parallel without processing the same sheet twice; jobs that stay unfinished for 30 minutes are reclaimed. The resulting footprints are stored in PostgreSQL with PostGIS and served to the web application through the REST API. The services use AWS interfaces (Lambda, SQS, S3); during development they run against a local AWS emulator, with PostgreSQL/PostGIS and Redis in Docker.
 
 \begin{figure}[H]
-    \centering
-    \includegraphics[width=0.235\linewidth]{images/training/tile_003_036.png}
-    \includegraphics[width=0.235\linewidth]{images/training/tile_009_016.png}
-    \includegraphics[width=0.235\linewidth]{images/training/tile_023_007.png}
-    \includegraphics[width=0.235\linewidth]{images/training/tile_041_016.png}
-    \caption{Examples of aerial imagery included in the training dataset, showing industrial, residential, rural, and urban environments from left to right.}
-    \label{fig:training-examples}
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=2pt, align=center, font=\scriptsize, minimum height=10mm, text width=21mm, inner sep=2pt},
+  dark/.style={box, fill=black!80, text=white},
+  store/.style={draw, rounded corners=2pt, align=center, font=\scriptsize, fill=blue!6, minimum height=7mm},
+  arr/.style={-{Stealth[length=2mm]}, thick},
+  darr/.style={-{Stealth[length=2mm]}, dashed, gray}]
+  \node[box] (web) {\textbf{Web application}\\React, TypeScript};
+  \node[box, right=4mm of web] (api) {\textbf{Backend API}\\Java, Spring Boot};
+  \node[box, right=4mm of api] (disc) {\textbf{Feature discovery}\\Go, AWS Lambda};
+  \node[box, right=4mm of disc] (down) {\textbf{Downloader}\\Go, SQS, S3};
+  \node[dark, right=4mm of down] (inf) {\textbf{Inference worker}\\Python, PyTorch};
+  \draw[arr] (web) -- (api); \draw[arr] (api) -- (disc); \draw[arr] (disc) -- (down); \draw[arr] (down) -- (inf);
+  \node[store, below=7mm of disc, minimum width=88mm] (db) {\textbf{PostgreSQL + PostGIS}: projects, orthophoto sheets, recognition jobs, footprints and review history};
+  \node[font=\scriptsize, align=center, above=3mm of down] (geo) {GUGiK Geoportal: orthophoto index (WFS) and GeoTIFF sheets};
+  \draw[darr] (geo.west) -| (disc.north);
+  \draw[darr] (geo) -- (down);
+  \draw[darr] (api.south |- db.north) -- (api.south) node[midway, left, font=\tiny]{results};
+  \draw[darr] (down.south) -- (down.south |- db.north) node[midway, right, font=\tiny]{jobs};
+  \draw[darr] (inf.south) -- (inf.south |- db.north) node[midway, right, font=\tiny]{footprints};
+\end{tikzpicture}
+\caption{Architecture of the BIRD platform. Solid arrows show the processing flow of a project; dashed arrows show data exchanged with the Geoportal and the shared database.}
+\label{fig:architecture}
 \end{figure}
 
-The source tiles are divided into $512 \times 512$ pixel crops, matching the
-model input size. Crop locations are stored in CSV manifests rather than as
-separate image files. Each manifest entry identifies the source image and
-mask and records the crop coordinates. The training, validation, and test
-sets are assigned by geographic blocks, which limits the presence of
-neighbouring crops in multiple subsets. The crop sampler also includes
-positive, mixed, and background regions so that the model learns both
-building examples and difficult negative examples.
-
-\subsubsection{Training procedure}
-The segmentation model is based on the SegFormer architecture
-\cite{xie2021segformer}. A pre-trained MiT encoder is combined with a binary
-segmentation head that assigns a building probability to every pixel. The
-training script supports different encoder sizes; the experiments described
-below compare B2, B3, a colour-infrared B3 variant, an extended B3 run, and
-B5.
-
-During training, the image and mask crops are loaded on demand from the
-original tiles. Spatial augmentation consists of horizontal and vertical
-flips and rotations by multiples of $90^\circ$. Moderate brightness, colour,
-and noise changes are applied to the image only. The same spatial
-transformation is applied to the image and its mask so that their alignment
-is preserved. The optimisation objective combines binary cross-entropy with
-Dice loss, and the model is trained with AdamW and a cosine learning-rate
-schedule. Gradient accumulation and mixed-precision execution reduce the
-memory required during training.
-
-After each epoch, validation IoU, Dice coefficient, precision, and recall are
-recorded. The checkpoint with the highest validation IoU is retained as the
-best model, while a latest checkpoint preserves the state required to resume
-training. Figure~\ref{fig:experiment-comparison} compares the final
-validation metrics from the evaluated experiments. The B5 experiment
-achieved the highest validation IoU (83.4\%), Dice coefficient (91.0\%),
-precision (91.7\%), and recall (90.2\%). The B3 experiment trained for 50
-epochs was the second strongest configuration, while the shorter B2 and B3
-runs produced substantially lower IoU values.
+\textbf{Dataset and training.} Public pretrained models that we tested handled dense towns well but missed many buildings in sparse countryside, so we built a dedicated dataset. Orthophotos were downloaded from the Geoportal and paired with BDOT10k building polygons, which were rasterised into binary masks aligned with the images. Figure~\ref{fig:training-examples} shows examples from different types of development. The tiles are cut into $512 \times 512$ crops matching the model input; crop positions are stored in CSV manifests instead of separate image files, which saves storage. Training, validation and test sets are assigned by $1 \times 1$~km geographic blocks (15\% of the blocks each for validation and test), so neighbouring crops never appear in two sets. Training crops are drawn in fixed proportions: 50\% building crops, 30\% mixed and 20\% background, so that the model also learns difficult negative examples such as roads, vehicles and shadows.
 
 \begin{figure}[H]
-    \centering
-    \includegraphics[width=\linewidth]{images/model/training_charts/01_experiment_comparison.png}
-    \caption{Comparison of validation metrics obtained in the evaluated SegFormer training experiments.}
-    \label{fig:experiment-comparison}
+\centering
+\includegraphics[width=0.235\linewidth]{images/training/tile_003_036.jpg}\hfill
+\includegraphics[width=0.235\linewidth]{images/training/tile_009_016.jpg}\hfill
+\includegraphics[width=0.235\linewidth]{images/training/tile_023_007.jpg}\hfill
+\includegraphics[width=0.235\linewidth]{images/training/tile_041_016.jpg}
+\caption{Examples of training orthophotos: industrial, residential, rural and urban development (left to right).}
+\label{fig:training-examples}
 \end{figure}
 
-The B5 training run is examined in more detail in
-Figure~\ref{fig:b5-training-history}. Its validation metrics improve quickly
-at the beginning of training and then remain relatively stable. At the same
-time, the training loss decreases from approximately $0.3676$ to $0.0436$.
-Together, these curves indicate rapid initial learning followed by
-convergence.
+The model combines a pretrained SegFormer MiT encoder with a binary segmentation head that predicts a building probability for every pixel~\cite{xie2021segformer}. Image and mask receive the same random flips and $90^\circ$ rotations; brightness, colour and noise changes are applied to the image only. The loss combines binary cross-entropy with Dice loss, optimised with AdamW and a cosine learning-rate schedule with warm-up; gradient accumulation and mixed precision keep memory use within a single consumer GPU. After each epoch the IoU, Dice, precision and recall are computed on the validation set, and the checkpoint with the best validation IoU is evaluated once on the test set.
+
+\section{Results}
+
+\subsection{Building segmentation}
+
+We trained five configurations: encoders B2, B3 and B5, a B3 variant trained on colour-infrared (CIR) orthophotos, and longer (50-epoch) runs of B3 and B5. Table~\ref{tab:metrics} reports the final validation metrics of all runs and the test metrics of the three models evaluated on the test set. SegFormer-B5 is the best model on every metric: on the held-out test set it reaches a Dice score of 0.904, which meets the project target of 0.90, together with an IoU of 0.825, precision of 0.910 and recall of 0.898. Its test results are within one percentage point of its validation results, which indicates that the model generalises to unseen areas. Model size and training length had the largest effect: the B3 validation IoU rose from 65.5\% to 75.2\% when training was extended from 30 to 50 epochs, and B5 added a further 8.2 percentage points. The CIR variant improved B3 by 4.6 points at the same length, but CIR orthophotos are not available everywhere, so the platform uses RGB imagery. During B5 training the loss decreased from 0.368 to 0.044, while the validation metrics stabilised after the first epochs.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Segmentation results (\%). Validation: final epoch of each run. Test: best checkpoint, evaluated once on the geographically separated test set.}
+\label{tab:metrics}
+\begin{tabular}{lrrrrrr}
+\toprule
+ & \multicolumn{2}{c}{Validation} & \multicolumn{4}{c}{Test} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-7}
+Model & IoU & Dice & IoU & Dice & Precision & Recall \\
+\midrule
+B2, 30 epochs     & 65.4 & 79.1 & 68.5 & 81.3 & 81.3 & 81.3 \\
+B3, 30 epochs     & 65.5 & 79.2 & 69.1 & 81.7 & 81.2 & 82.3 \\
+B3 CIR, 30 epochs & 70.1 & 82.4 & -- & -- & -- & -- \\
+B3, 50 epochs     & 75.2 & 85.8 & -- & -- & -- & -- \\
+\textbf{B5, 50 epochs} & \textbf{83.4} & \textbf{91.0} & \textbf{82.5} & \textbf{90.4} & \textbf{91.0} & \textbf{89.8} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Figure~\ref{fig:masks} illustrates the difference on a rural scene with detached houses, farm buildings, trees and shadows: B5 separates neighbouring buildings that B2 and B3 merge into one region, produces straighter boundaries and detects more small structures (28 separate regions compared with 17 for B2 and 18 for B3). No reference mask exists for this scene, so this comparison is qualitative.
 
 \begin{figure}[H]
-    \centering
-    \includegraphics[width=0.92\linewidth]{images/model/training_charts/02_b5_validation_history.png}
-    \includegraphics[width=0.92\linewidth]{images/model/training_charts/03_b5_training_loss.png}
-    \caption{Training history of the SegFormer-B5 experiment: validation metrics across epochs (top) and training loss (bottom).}
-    \label{fig:b5-training-history}
+\centering
+\begin{subfigure}{0.24\linewidth}\centering
+  \includegraphics[width=\linewidth]{images/model/tile_029_006_small.jpg}\caption{Orthophoto}
+\end{subfigure}\hfill
+\begin{subfigure}{0.24\linewidth}\centering
+  \includegraphics[width=\linewidth]{images/model/model_comparison_results/segformer_b2_mask.png}\caption{B2}
+\end{subfigure}\hfill
+\begin{subfigure}{0.24\linewidth}\centering
+  \includegraphics[width=\linewidth]{images/model/model_comparison_results/segformer_b3_mask.png}\caption{B3}
+\end{subfigure}\hfill
+\begin{subfigure}{0.24\linewidth}\centering
+  \includegraphics[width=\linewidth]{images/model/model_comparison_results/segformer_b5_mask.png}\caption{B5}
+\end{subfigure}
+\caption{Building masks predicted by three encoder sizes for the same orthophoto (white: building).}
+\label{fig:masks}
 \end{figure}
 
-\subsection{Inference input and building masks}
-After training, the selected model is applied to GeoTIFF images using
-overlapping $512 \times 512$ tiles. Figure~\ref{fig:input-orthophoto}
-illustrates an inference input containing detached houses, farm buildings,
-roads, vegetation, tree shadows, and open agricultural areas. This type of
-scene is particularly important for the project because the model must detect
-buildings outside dense urban areas.
+
+\subsection{From orthophoto to building footprints}
+
+In the inference worker the model processes each GeoTIFF sheet in overlapping $512 \times 512$ tiles (64~px overlap), and the predictions are blended into a single probability raster. A probability threshold (0.8 in the default configuration; a sweep script evaluates alternative thresholds on validation data) turns the raster into a binary mask. Connected regions smaller than 4~m$^2$ and holes smaller than 1~m$^2$ are removed, boundaries are simplified with a 0.5~m tolerance, and each region is decomposed into at most eight rectangles. The footprints keep the coordinate system of the source orthophoto, so they align with other spatial data; the worker stores them in PostGIS, and the command-line version of the pipeline also writes GeoPackage and GeoJSON files. Figure~\ref{fig:pipeline} shows the result for the scene of Figure~\ref{fig:masks}. The rectangular approximation produces regular footprints, but it simplifies buildings with complex or curved outlines.
 
 \begin{figure}[H]
-    \centering
-    \includegraphics[width=0.68\linewidth]{images/model/tile_029_006.jpg}
-    \caption{Example aerial orthophoto used as input for building-footprint segmentation.}
-    \label{fig:input-orthophoto}
+\centering
+\includegraphics[width=0.52\linewidth]{images/model/footprints_overlay.jpg}
+\caption{Georeferenced footprints (red) produced from the B5 mask in Figure~\ref{fig:masks}d and overlaid on the source orthophoto.}
+\label{fig:pipeline}
 \end{figure}
 
-The overlapping predictions are blended into one probability raster. A
-configurable threshold converts the probability raster into a binary mask,
-where white pixels represent detected building regions and black pixels
-represent the background.
+\subsection{Platform functionality}
 
-Figure~\ref{fig:model-masks} shows masks produced for the same scene by the
-four stored model configurations. The masks retain the overall arrangement
-of the buildings visible in Figure~\ref{fig:input-orthophoto}, while their
-boundaries and smaller detections differ between configurations. The B5 mask
-contains the most complete set of detected regions in this example, which is
-consistent with its stronger validation results. These images represent an
-intermediate result: at this stage the output is still a raster mask and is
-not yet a spatial vector layer.
+The implemented platform covers the whole workflow, from selecting an area to verified footprints:
+\begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+  \item \textbf{Project creation.} Users search for a place, draw the area of interest on a map with a Geoportal orthophoto layer and a measuring tool, and start the project; orthophoto discovery, download and detection then run automatically.
+  \item \textbf{Progress and recovery.} The project view shows the progress of discovery, download and detection. Failed jobs can be retried, and detection can be rerun on all sheets while reviewed annotations are preserved; a worker falls back to the CPU if the GPU fails.
+  \item \textbf{Review and correction.} Reviewers mark footprints as verified or edit, add and delete them. Every change creates a new version with its author and time, the source of each footprint (model or manual) is kept, and concurrent edits of the same footprint are rejected instead of overwriting each other.
+  \item \textbf{Access control.} Each institution works in its own organisation with the roles viewer, annotator, editor and owner; platform administrators manage organisations and can block accounts, which also ends their active sessions.
+\end{itemize}
 
-\begin{figure}[H]
-    \centering
-    \includegraphics[width=0.235\linewidth]{images/model/model_comparison_results/segformer_b2_mask.png}
-    \includegraphics[width=0.235\linewidth]{images/model/model_comparison_results/segformer_b3_mask.png}
-    \includegraphics[width=0.235\linewidth]{images/model/model_comparison_results/segformer_b3_v2_mask.png}
-    \includegraphics[width=0.235\linewidth]{images/model/model_comparison_results/segformer_b5_mask.png}
-    \caption{Building masks predicted for the same orthophoto by the B2, B3, B3-v2, and B5 model configurations, from left to right. White pixels denote predicted building regions.}
-    \label{fig:model-masks}
-\end{figure}
+\subsection{Verification and testing}
 
-\subsection{Results}
-\begin{figure}[H]
-    \centering
-    \includegraphics[width=0.58\linewidth]{images/model/AfterPolygonazation.png}
-    \caption{Example of the post-processing result. Building regions are converted into rectangularised, georeferenced footprints and overlaid on the source orthophoto.}
-    \label{fig:polygonisation}
-\end{figure}
+Table~\ref{tab:criteria} compares the results with the success criteria from the introduction. Apart from the model evaluation, the components are covered by automated tests. The web application has 73 tests (API configuration, sessions, organisation permissions, place search and theme); all of them passed and the production build completed without errors in a run on 23~November~2026. The backend has 21 unit tests and 20 endpoint integration tests that run against PostgreSQL and Redis test instances and cover, among others, access across organisation boundaries, concurrent corrections, versioned verification and reruns that preserve reviewed annotations. The downloader has unit tests for decoding the Geoportal index responses.
 
-The final stage converts the binary mask into georeferenced building
-geometries. Connected components are extracted from the mask, small regions
-and small holes are filtered, and the remaining polygons are simplified.
-Depending on the selected geometry mode, the pipeline either regularises the
-polygon boundaries or decomposes irregular buildings into a small number of
-rectangular parts. The resulting geometries retain the source coordinate
-reference system and can therefore be exported for use in subsequent spatial
-analysis.
+\begin{table}[H]
+\centering
+\small
+\caption{Success criteria and their status.}
+\label{tab:criteria}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.33\linewidth}X}
+\toprule
+Criterion & Result \\
+\midrule
+Dice $\geq$ 0.90 on held-out data & \textbf{Met}: 0.904 for SegFormer-B5 on the test set (Table~\ref{tab:metrics}). \\
+Detection time $<$ 30~s per area & \textbf{Not benchmarked}: the worker logs the duration of each job, but a systematic measurement was not performed. \\
+Browser-based platform with verification & \textbf{Met}: area selection, automatic processing, review and role-based access are implemented. \\
+Model benchmarks and integration tests & \textbf{Met}: five model configurations compared; automated tests for the web application, backend and downloader. \\
+User acceptance tests & \textbf{Not performed} within the project. \\
+\bottomrule
+\end{tabularx}
+\end{table}
 
-Figure~\ref{fig:polygonisation} illustrates the output of this stage. The
-detected building regions are shown as semi-transparent red areas with red
-outlines over the original orthophoto. This representation makes the final
-transition from pixel-level prediction to building-level objects explicit.
-The rectangular approximation is useful for producing regularised footprints,
-although it can simplify complex or highly irregular buildings. The
-geometries are then available to the result exporter and can be persisted in
-the database or written to GeoJSON and GeoPackage files.
+For the users this means that an official no longer has to scan an entire municipality: after drawing the area, they receive a map of detected footprints and only need to confirm or correct them, and the verified result shows where buildings stand today. Because the models are trained on Polish data and the platform runs in a browser, the same workflow is available to landowners and to institutions without GIS specialists.
 
-\section{Conclusion}
+\section{Conclusions}
 
 \subsection{Conclusions}
 
-\subsection{Future Directions}
+The project delivered a working platform that turns a user-selected area into a set of building footprints that people can verify. Its main contributions are a building segmentation model for Polish orthophotos, trained entirely on open GUGiK data, and an end-to-end workflow in which Geoportal acquisition, automatic detection, polygonisation and human review are connected. The main technical objective was achieved: SegFormer-B5 reaches a Dice score of 0.904 on held-out test data. The platform functions defined in the premise are implemented and covered by automated tests. The processing-time target and user acceptance tests remain unverified, and the rectangle-based footprints simplify buildings with complex shapes.
 
-\subsection{References}
+\subsection{Future work}
 
-%\begin{figure}[h]
-%    \centering
-%    \includegraphics[width=0.5\linewidth]{images/ZPI-Day-cmyk.pdf}
-%    \caption{To jest obrazek}
-%    \label{fig:zpi-day}
-%\end{figure}
+The most valuable extension is an automatic comparison of verified footprints with BDOT10k or the land and building register (EGiB) that lists missing, extra and changed buildings; the dataset pipeline already downloads BDOT10k outlines. Further steps include deploying the B5 model in the worker (the documented worker setup still uses the B3 checkpoint), benchmarking processing time on GPU instances against the 30~s target, comparing successive orthophoto editions to detect changes over time, and learned polygonisation~\cite{zorzi2020machine} for buildings with complex outlines. A pilot with municipal staff would provide the missing usability evidence.
 
-\begin{itemize}
-    \item First item \cite{vinson2002multiple}.
-    \item Second item \cite{wei2020toward}.
-    \item Third item \cite{xie2021segformer}.
-\end{itemize}
-
+\subsection*{Acknowledgements}
+We thank our supervisor, dr hab.\ inż.\ Marek Krótkiewicz, for his guidance, and GUGiK for making orthophotos and BDOT10k openly available.
 
 \bibliographystyle{plain}
 \bibliography{references}
-
 
 \end{document}
