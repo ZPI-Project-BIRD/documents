@@ -104,7 +104,8 @@ The model is SegFormer~\cite{xie2021segformer}, a published image-recognition ne
   \caption{System architecture.}
   \label{fig:architecture}
   \end{figure}
-
+  
+\pagebreak
 Figure~\ref{fig:architecture} shows the architecture of the system. The user draws an area of interest on a map in the web application. Then, the backend creates a project and starts the feature-discovery service, which queries the GUGiK index of orthophoto sheets for the selected area. The downloader fetches the sheets as GeoTIFF files into an AWS object storage and creates recognition jobs; then, projects wait in an analysis queue. An inference worker claims a whole project once all its sheets are downloaded. A per-project database lock ensures that two workers never process the same project, and projects left unfinished for 30 minutes are reclaimed. The worker stitches the sheets into one project atlas and runs the building and land-cover models on it (Section~\ref{sec:map}). The results are stored in a database and served to the web application.
 
 \section{Results}
@@ -215,7 +216,7 @@ All of the defined success criteria were met with our implementation:
   \item \textbf{platform criterion}: users select an area in the browser, receive the detected building footprints and verify them (Section~\ref{sec:platform}). 
   \item \textbf{accuracy criterion}: SegFormer-B5 reaches a Dice score of 0.904 on the held-out test set (Table~\ref{tab:metrics}). 
   \item \textbf{time criterion} had to be adjusted for more precision as \textbf{larger areas take longer to process}. Results of testing are as follows: detection took 5.5~s for 0.15~km$^2$ and 14.0~s for 0.34~km$^2$, while a large 1.5~km$^2$ area needed 36.6~s; downloading the imagery is not included. These results are more than acceptable for the intended use case, as the 30s threshold is exceeded only for a very large area, beyond the scope of typical use. 
-  \item \textbf{usability criterion} is LALALALALALALALALALA
+  \item \textbf{usability criterion}: six target users with no GIS experience performed seven tasks covering the whole workflow, from opening a project to verifying footprints and checking their history. 40 of the 42 attempts succeeded, 27 of them without help. On the System Usability Scale (SUS)~\cite{brooke1996sus} the platform scored \textbf{76.3} after the tasks and \textbf{82.9} in a second round with the same participants, above the average score of 68~\cite{bangor2008sus}. Help was needed mainly in two places: a finished project showed 0 buildings until the page was reloaded (four users needed a hint), and the verification and history controls were hard to find (five users needed a hint, one gave up).
 \end{enumerate}
 
 \section{Conclusions}
@@ -227,6 +228,8 @@ The project delivered a working platform that turns a user-selected area into a 
 \subsection{Future work}
 
 So far, BIRD only shows the current state on the ground: it detects where buildings stand, but it does not compare them with any official record. The comparison that the business objective needs (which buildings are missing from the records, which no longer exist and which have changed) requires the land and building register (EGiB). The register is kept by county offices and also holds data about owners, so access to it is controlled~\cite{pgik2024}. BDOT10k is open, but it is a topographic database, not the legal register. The next step therefore depends on cooperation with external partners: the county offices that keep the register, the municipalities that use it or government bodies such as GUGiK. Such partners would decide which records can be accessed and how, and in what form the differences should be delivered. On the technical side, a possible improvement would be the use of learned polygonisation~\cite{zorzi2020machine} for buildings with complex outlines.
+
+\pagebreak
 
 \bibliographystyle{plain}
 \bibliography{references}
