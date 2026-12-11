@@ -32,9 +32,9 @@ Official building records often lag behind reality, especially in fast-developin
 
 \section{Introduction}
 
-Local governments and property owners need building records that match the situation on the ground: the records are used for building control, spatial planning and property taxation. In practice new houses, farm buildings and extensions \textbf{appear faster than the records are updated}, particularly in fast-developing rural areas. Checking a large area today means looking through aerial imagery tile by tile or sending staff on site, which is slow and costly. At the same time the necessary data are openly available: the Head Office of Geodesy and Cartography (GUGiK) publishes orthophotos of the whole country. Urban areas are covered with a ground pixel of 0.05~m, updated in a two year cycle, and a ground pixel of 0.10~m in a five-year cycle, for other areas, free to download and use~\cite{gugik_orto}, as well as the BDOT10k topographic database, which contains building outlines among about 60 million topographic objects~\cite{gugik_bdot10k}.
+Local governments and property owners need building records that match the situation on the ground: the records are used for building control, spatial planning and property taxation. In practice, new houses, farm buildings and extensions \textbf{appear faster than the records are updated}, particularly in fast-developing rural areas. Checking a large area today means looking through aerial imagery tile by tile or sending staff on site, which is slow and costly. At the same time, the necessary data are openly available: the Head Office of Geodesy and Cartography (GUGiK) publishes orthophotos of the whole country and the BDOT10k topographic database, which contains building outlines among about 60 million topographic objects~\cite{gugik_bdot10k}. Urban areas are covered at a ground sampling distance of 0.05~m (updated on a two-year cycle) and other areas at 0.10~m (on a five-year cycle), all free to download and use~\cite{gugik_orto}.
 
-The project addresses two groups of users. Municipal officials and public institutions, responsible for building control and land registers, want to review only the buildings that need attention, not whole areas and keep the registers synchronised with reality. The second group consists of owners of large estates and agricultural land who want to audit their land without field visits.
+The project addresses two groups of users. Municipal officials and public institutions, responsible for building control and land registers, want to review only the buildings that need attention, not whole areas, and keep the registers synchronised with reality. The second group consists of owners of large estates and agricultural land who want to audit their land without field visits.
 
 The main business objective is to \textbf{reduce the time, labour and cost of manual building inspections} by automating the initial screening of an area. We define the success criteria for the project as the following four measurable goals, defined with the usability and performance of the platform in mind:
 
@@ -46,17 +46,17 @@ The main business objective is to \textbf{reduce the time, labour and cost of ma
 	\item having an interface and workflow that are easy to use and accessible to \textbf{non-technical staff}, verified by user acceptance tests.
 \end{enumerate}
 \smallskip
-The scope is the detection and verification of footprints; deciding the legal status of a building remains the responsibility of the institution. In particular, \textbf{at no point does our platform make any important decisions} - all decision-making is left to human operators. The platform also maps forest, water and roads, which gives reviewers context and separates buildings from adjacent roads - this is a secondary goal with purely informative value, so no success criteria are set for it. 
+The scope is the detection and verification of footprints; deciding the legal status of a building remains the responsibility of the institution. In particular, \textbf{at no point does our platform make any important decisions}; all decision-making is left to human operators. The platform also maps forest, water and roads, which gives reviewers context and separates buildings from adjacent roads. This is a secondary goal with purely informative value, so no success criteria are set for it. 
 
 Detection of the building and the land cover is a task for AI models that supplement the browser-based platform. Training the AI models is the main technical objective of the project, and the platform is the main business objective. The two objectives are connected: the platform uses the models to produce footprints, and the models are trained on data that is openly available in Poland.
 \pagebreak
 	\section{Related work}
 
-Our research of works in similar fields focused on three areas:
+Our review of related work focused on three areas:
 \begin{itemize}[nosep, leftmargin=*, before=\raggedright]
 	\item \textbf{Large-scale footprint datasets.} Microsoft's Global ML Building Footprints detects building pixels and converts them into polygons. It contains over a billion footprints~\cite{microsoft2023footprints}. We have decided on a similar, \textbf{two-stage approach}. Google's Open Buildings applied a U-Net-based pipeline to 50~cm satellite imagery of Africa~\cite{sirko2021continental}. It showcases the difficulty of classifying buildings in a diverse continent. Our scope is limited to a homogeneous region, which pushes us to take a targeted approach.
 	\item \textbf{Converting pixel masks to polygon footprints.} The two-stage approach consists of creating a mask and then converting it into a polygon in a process called \textbf{polygonisation}. Vinson and Cohen modelled buildings as rectangles and divided complex regions into several of them~\cite{vinson2002multiple}. Wei~et~al.\ combined a CNN with boundary regularisation to obtain regular polygons~\cite{wei2020toward}, and Zorzi~et~al.\ learned the regularisation and polygonisation with a neural network~\cite{zorzi2020machine}.
-	\item \textbf{Models and training data.} SegFormer is a transformer-based segmentation model with a lightweight decoder, available in encoder sizes B0--B5, which allows for \textbf{trading accuracy against training cost}~\cite{xie2021segformer}. For land cover, the LandCover.ai dataset provides manually labelled Polish orthophotos with buildings, woodland, water and roads~\cite{boguszewski2021landcover}. This dataset is small and their work stops at the first step - creating the pixel mask.
+	\item \textbf{Models and training data.} SegFormer is a transformer-based segmentation model with a lightweight decoder, available in encoder sizes B0--B5, which allows for \textbf{trading accuracy against training cost}~\cite{xie2021segformer}. For land cover, the LandCover.ai dataset provides manually labelled Polish orthophotos with buildings, woodland, water and roads~\cite{boguszewski2021landcover}. This dataset is small, and their work stops at the first step: creating the pixel mask.
 \end{itemize}
 
 \smallskip
@@ -74,7 +74,7 @@ For polygonisation we chose rule-based rectangle decomposition, like in~\cite{vi
 
 \subsection{Dataset and training the models}
 
-Public, pretrained models that we tested miss many buildings in sparse countryside, so \textbf{we built a dedicated dataset}. Orthophotos downloaded from the Geoportal were paired with BDOT10k building polygons rasterised into binary masks. Figure~\ref{fig:training-buildings} shows training crops with their masks. The tiles are cut into $512 \times 512$ crops matching the model input. Training, validation and test sets are assigned by $1 \times 1$~km geographic blocks (15\% of the blocks each for validation and test), so neighbouring crops never appear in two sets. Training crops are drawn in fixed proportions: 50\% building crops, 30\% mixed and 20\% background, so that the model also learns difficult negative examples such as roads, vehicles and shadows. The models were trained using an NVIDIA GeForce RTX~4060 with 8~GB of memory.
+Public, pre-trained models that we tested miss many buildings in sparse countryside, so \textbf{we built a dedicated dataset}. Orthophotos downloaded from the Geoportal were paired with BDOT10k building polygons rasterised into binary masks. Figure~\ref{fig:training-buildings} shows training crops with their masks. The tiles are cut into $512 \times 512$ crops matching the model input. Training, validation and test sets are assigned by $1 \times 1$~km geographic blocks (15\% of the blocks each for validation and test), so neighbouring crops never appear in two sets. Training crops are drawn in fixed proportions: 50\% building crops, 30\% mixed and 20\% background, so that the model also learns difficult negative examples such as roads, vehicles and shadows. The models were trained using an NVIDIA GeForce RTX~4060 with 8~GB of memory.
 
 \begin{figure}[H]
 \centering
@@ -106,7 +106,7 @@ The model is SegFormer~\cite{xie2021segformer}, a published image-recognition ne
 	\end{figure}
 	
 \pagebreak
-Figure~\ref{fig:architecture} shows the architecture of the system. The user draws an area of interest on a map in the web application. Then, the backend creates a project and starts the feature-discovery service, which queries the GUGiK index of orthophoto sheets for the selected area. The downloader fetches the sheets as GeoTIFF files into an AWS object storage and creates recognition jobs; then, projects wait in an analysis queue. An inference worker claims a whole project once all its sheets are downloaded. A per-project database lock ensures that two workers never process the same project, and projects left unfinished for 30 minutes are reclaimed. The worker stitches the sheets into one project atlas and runs the building and land-cover models on it (Section~\ref{sec:map}). The results are stored in a database and served to the web application.
+Figure~\ref{fig:architecture} shows the architecture of the system. The user selects or draws an area of interest on a map in the web application. Then, the backend creates a project and starts the feature-discovery service, which queries the GUGiK index of orthophoto sheets for the selected area. The downloader fetches the sheets as GeoTIFF files into AWS object storage and creates recognition jobs; then, projects wait in an analysis queue. An inference worker claims a whole project once all its sheets are downloaded. A per-project database lock ensures that two workers never process the same project, and projects left unfinished for 30 minutes are reclaimed. The worker stitches the sheets into one project atlas and runs the building and land-cover models on it (Section~\ref{sec:map}). The results are stored in a database and served to the web application.
 
 \section{Results}
 
@@ -120,12 +120,12 @@ We compare each predicted building mask with the reference mask from BDOT10k, pi
 	\item \textbf{Recall}: the fraction of the real building pixels that the model finds.
 \end{itemize}
 
-We trained five configurations: encoders B2, B3 and B5, a B3 variant trained on colour-infrared (CIR) orthophotos, and longer (50-epoch) runs of B3 and B5. Table~\ref{tab:metrics} reports the final validation metrics of all runs and the test metrics of the three models evaluated on the test set. As expected, the longest-trained SegFormer-B5 is the best model on every metric. It finds about nine in ten building pixels (recall 0.898), and nine in ten of the pixels it marks as building are correct (precision 0.910). Its test results are within one percentage point of its validation results, which indicates that \textbf{the model generalises well to unseen areas}. Model size and training length had the largest effect: the B3 validation IoU rose from 65.5\% to 75.2\% when training was extended from 30 to 50 epochs, and B5 added a further 8.2 percentage points. The CIR variant improved B3 by 4.6 points at the same length, but CIR orthophotos are not available everywhere, so the platform uses RGB imagery.
+We trained five configurations: encoders B2, B3 and B5, a B3 variant trained on colour-infrared (CIR) orthophotos, and longer (50-epoch) runs of B3 and B5. Table~\ref{tab:metrics} reports the final validation metrics of all runs and the test metrics of the three models evaluated on the test set. As expected, the longest-trained SegFormer-B5 is the best model on every metric. It finds about nine in ten building pixels (recall 0.898), and nine in ten of the pixels it marks as building are correct (precision 0.910). Its test results are within 0.01 of its validation results, which indicates that \textbf{the model generalises well to unseen areas}. Model size and training length had the largest effect: the B3 validation IoU rose from 0.655 to 0.752 when training was extended from 30 to 50 epochs, and B5 added a further 0.082. The CIR variant improved B3 by 0.046 at the same length, but CIR orthophotos are not available everywhere, so the platform uses RGB imagery.
 
 \begin{table}[H]
 \centering
 \small
-\caption{Segmentation results (\%). Validation: final epoch of each run. Test: best checkpoint, evaluated once on the geographically separated test set.}
+\caption{Segmentation results. Validation: final epoch of each run. Test: best checkpoint, evaluated once on the geographically separated test set.}
 \label{tab:metrics}
 \begin{tabular}{lrrrrrr}
 \toprule
@@ -133,11 +133,11 @@ We trained five configurations: encoders B2, B3 and B5, a B3 variant trained on 
 \cmidrule(lr){2-3}\cmidrule(lr){4-7}
 Model & IoU & Dice & IoU & Dice & Precision & Recall \\
 \midrule
-B2, 30 epochs     & 65.4 & 79.1 & 68.5 & 81.3 & 81.3 & 81.3 \\
-B3, 30 epochs     & 65.5 & 79.2 & 69.1 & 81.7 & 81.2 & 82.3 \\
-B3 CIR, 30 epochs & 70.1 & 82.4 & -- & -- & -- & -- \\
-B3, 50 epochs     & 75.2 & 85.8 & -- & -- & -- & -- \\
-\textbf{B5, 50 epochs} & \textbf{83.4} & \textbf{91.0} & \textbf{82.5} & \textbf{90.4} & \textbf{91.0} & \textbf{89.8} \\
+B2, 30 epochs     & 0.654 & 0.791 & 0.685 & 0.813 & 0.813 & 0.813 \\
+B3, 30 epochs     & 0.655 & 0.792 & 0.691 & 0.817 & 0.812 & 0.823 \\
+B3 CIR, 30 epochs & 0.701 & 0.824 & -- & -- & -- & -- \\
+B3, 50 epochs     & 0.752 & 0.858 & -- & -- & -- & -- \\
+\textbf{B5, 50 epochs} & \textbf{0.834} & \textbf{0.910} & \textbf{0.825} & \textbf{0.904} & \textbf{0.910} & \textbf{0.898} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -165,14 +165,14 @@ Figure~\ref{fig:masks} illustrates the difference on a rural scene with detached
 
 \subsection{Land-cover segmentation}
 
-Water and roads cover a small share of the pixels, so the training loss combines the Dice loss with a cross-entropy loss weighted so that rare classes count more. We used the smaller B3 encoder, because the accuracy is limited mainly by noise in the BDOT10k labels. On the test set the land-cover model reaches an IoU of 0.71 for forest, 0.83 for water and 0.57 for roads, a \textbf{mean IoU of 0.70}. Roads score lowest because of the labels: BDOT10k includes forest tracks hidden under tree cover and does not count sidewalks or parking areas as road surface. The role of the model is to give reviewers context and to separate buildings from roads: the road surfaces it finds are removed from the building mask before the footprints are built (Section~\ref{sec:map}).
+Water and roads cover a small share of the pixels, so the training loss combines the Dice loss with a cross-entropy loss weighted so that rare classes count more. We used the smaller B3 encoder, because the accuracy is limited mainly by noise in the BDOT10k labels. On the test set the land-cover model reaches an IoU of 0.71 for forest, 0.83 for water and 0.57 for roads, a \textbf{mean IoU of 0.70}. Roads score lowest because of the labels: BDOT10k includes forest tracks hidden under tree cover and does not count pavements or car parks as road surface. The role of the model is to give reviewers context and to separate buildings from roads: the road surfaces it finds are removed from the building mask before the footprints are built (Section~\ref{sec:map}).
 \subsection{From orthophotos to a map}
 \label{sec:map}
 
 A project area can overlap several orthophoto sheets differing in resolution or coordinate system. Processing them separately cut buildings on sheet borders in half, so the worker first builds a \emph{project atlas}: it reprojects all sheets onto one grid at the finest available resolution, and where sheets overlap the sharper one wins. 
 The building model runs over the atlas in overlapping $512 \times 512$ tiles (64~px overlap), resampled to the 0.10~m resolution used in training, and the predictions are merged into one probability raster. With a threshold of 0.8, they are turned into a binary mask. 
 
-Building detections smaller than 4m$^2$ and forests below 50m$^2$ are removed, boundaries are simplified, and \textbf{each region is decomposed into rectangles}: at most eight, or up to 16 for buildings larger than 5000~m$^2$. Forest and water are traced from one class map as smoothed polygons that share borders without gaps or overlaps. Roads become centrelines, with spurs under 10 m pruned, gaps up to 15 m bridged and lines shorter than 20 m removed. Each centreline gets a width estimated as twice the median distance from the centreline to the road edge. Road surfaces of that width are cut out of the forest. Figure~\ref{fig:pipeline} shows both stages. The rectangular approximation produces regular footprints but simplifies buildings with complex or curved outlines.
+Building detections smaller than 4m$^2$ and forests below 50m$^2$ are removed, boundaries are simplified, and \textbf{each region is decomposed into rectangles}: at most 8, or up to 16 for buildings larger than 5000~m$^2$. Forest and water are traced from one class map as smoothed polygons that share borders without gaps or overlaps. Roads become centrelines, with spurs under 10 m pruned, gaps up to 15 m bridged and lines shorter than 20 m removed. Each centreline gets a width estimated as twice the median distance from the centreline to the road edge. Road surfaces of that width are cut out of the forest. Figure~\ref{fig:pipeline} shows both stages. The rectangular approximation produces regular footprints but simplifies buildings with complex or curved outlines.
 
 \begin{figure}[H]
 \centering
@@ -207,7 +207,7 @@ Building detections smaller than 4m$^2$ and forests below 50m$^2$ are removed, b
 \label{sec:platform}
 
 The implemented platform covers the whole workflow, from selecting an area to verified footprints. Users draw the area of interest on a map and start the project; orthophoto discovery, download and detection then run automatically. The project view shows the progress of discovery, download and detection. Failed jobs can be retried, and detection can be rerun on all sheets while reviewed annotations are preserved.
-Detections are typed (building, road, water, forest), and each type can be shown, verified and edited. Every change creates a new version with its author, time, and the source of each footprint (model or manual) kept.
+Detections are typed (building, road, water, forest), and each type can be shown, verified and edited. Every change creates a new version that records its author and time, and the source of each footprint (model or manual) is kept.
 
 \subsection{Verification and testing}
 
@@ -216,7 +216,7 @@ The success criteria that were defined were mostly met with our implementation:
 	\item \textbf{platform criterion}: users select an area in the browser, receive the detected building footprints and verify them (Section~\ref{sec:platform}). 
 	\item \textbf{time criterion} had to be adjusted for more precision as \textbf{larger areas take longer to process}. Results of testing are as follows: detection took 5.5~s for 0.15~km$^2$ and 14.0~s for 0.34~km$^2$, while a large 1.5~km$^2$ area needed 36.6~s; downloading the imagery is not included. These results are more than acceptable for the intended use case, as the 30~s threshold is exceeded only for a very large area, beyond the scope of typical use. 
 	\item \textbf{accuracy criterion}: SegFormer-B5 reaches a Dice score of 0.904 on the held-out test set (Table~\ref{tab:metrics}). 
-	\item \textbf{usability criterion}: six target users with no GIS experience performed seven tasks covering the whole workflow, from opening a project to verifying footprints and checking their history. \textbf{40 of the 42 attempts succeeded}, 27 of them without help. On the System Usability Scale (SUS)~\cite{brooke1996sus} the platform scored 76.3 after the tasks and 82.9 in a second round with the same participants, above the average score of 68~\cite{bangor2008sus}. Help was needed mainly in two places: a finished project showed 0 buildings until the page was reloaded (four users needed a hint), and the verification and history controls were hard to find.
+	\item \textbf{usability criterion}: 6 target users with no GIS experience performed 7 tasks covering the whole workflow, from opening a project to verifying footprints and checking their history. \textbf{Of the 42 attempts, 40 succeeded}, 27 of them without help. On the System Usability Scale (SUS)~\cite{brooke1996sus} the platform scored 76.3 after the tasks and 82.9 in a second round with the same participants, above the average score of 68~\cite{bangor2008sus}. Help was needed mainly in two places: a finished project showed 0 buildings until the page was reloaded (4 users needed a hint), and the verification and history controls were hard to find.
 \end{enumerate}
 
 \section{Conclusions}
